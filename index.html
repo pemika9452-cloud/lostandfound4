@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lost & Found</title>
+
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+            max-width: 500px;
+            margin: auto;
+            background-color: #f9fafb;
+            color: #111827;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        h2, h3 {
+            margin-top: 0;
+        }
+
+        input,
+        textarea,
+        button,
+        select {
+            width: 100%;
+            margin-bottom: 12px;
+            padding: 12px;
+            box-sizing: border-box;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        input[type="file"] {
+            border: none;
+            padding: 4px 0;
+        }
+
+        button {
+            background: #0284c7;
+            color: white;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .item-list {
+            margin-top: 15px;
+        }
+
+        .item-card {
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            border-left: 5px solid #0284c7;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .item-title {
+            font-weight: bold;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+
+        .item-detail {
+            color: #4b5563;
+            font-size: 14px;
+            white-space: pre-wrap;
+            margin-bottom: 8px;
+        }
+
+        .item-img {
+            width: 100%;
+            max-height: 250px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-top: 8px;
+            margin-bottom: 10px;
+        }
+
+        /* ===== สถานะ ===== */
+
+        .status {
+            display: inline-block;
+            padding: 7px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+            margin: 8px 0 12px 0;
+        }
+
+        /* กำลังหา */
+        .status-searching {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        /* พบของแล้ว */
+        .status-found {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        /* คืนของแล้ว */
+        .status-returned {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-select {
+            background: white;
+            margin-bottom: 8px;
+        }
+
+        .update-btn {
+            background: #16a34a;
+            margin-bottom: 0;
+        }
+
+        .update-btn:hover {
+            background: #15803d;
+        }
+
+        .success-message {
+            text-align: center;
+            color: #16a34a;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ========================= -->
+    <!-- ส่วนแจ้งของหาย / พบของ -->
+    <!-- ========================= -->
+
+    <div class="card">
+
+        <h2>
+            แจ้งของหาย / พบของ
+            <span style="font-size: 12px; color: green;">
+                (เวอร์ชันอัปเดต)
+            </span>
+        </h2>
+
+        <form id="itemForm">
+
+            <input
+                type="text"
+                id="title"
+                placeholder="ชื่อสิ่งของ"
+                required
+            >
+
+            <textarea
+                id="detail"
+                placeholder="รายละเอียด/สถานที่/ช่องทางติดต่อ"
+                rows="3"
+            ></textarea>
+
+            <label
+                style="
+                    font-size: 13px;
+                    color: #0284c7;
+                    font-weight: bold;
+                    display: block;
+                    margin-bottom: 4px;
+                "
+            >
+                แนบรูปภาพสิ่งของ:
+            </label>
+
+            <input
+                type="file"
+                id="imageInput"
+                accept="image/*"
+            >
+
+            <button
+                type="submit"
+                id="submitBtn"
+            >
+                บันทึกข้อมูล
+            </button>
+
+        </form>
+    </div>
+
+
+    <!-- ========================= -->
+    <!-- รายการทั้งหมด -->
+    <!-- ========================= -->
+
+    <h3>รายการที่แจ้งไว้ทั้งหมด</h3>
+
+    <div
+        id="itemsContainer"
+        class="item-list"
+    >
+        กำลังโหลดข้อมูล...
+    </div>
+
+
+    <!-- ========================= -->
+    <!-- Firebase -->
+    <!-- ========================= -->
+
+    <script type="module">
+
+        import {
+            initializeApp
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+
+        import {
+            getFirestore,
+            collection,
+            addDoc,
+            onSnapshot,
+            updateDoc,
+            doc
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+
+        // =========================
+        // Firebase Configuration
+        // =========================
+
+        const firebaseConfig = {
+
+            apiKey: "AIzaSyBaen_e_u-BHejjr2AdPjt5IAAZDTFVpmY",
+
+            authDomain: "lost-and-found-e1aae.firebaseapp.com",
+
+            projectId: "lost-and-found-e1aae",
+
+            storageBucket: "lost-and-found-e1aae.firebasestorage.app",
+
+            messagingSenderId: "98180766641",
+
+            appId: "1:98180766641:web:f0648f3cbe34914a9d3b90",
+
+            measurementId: "G-28YZP59306"
+        };
+
+
+        // เริ่มต้น Firebase
+
+        const app = initializeApp(firebaseConfig);
+
+        const db = getFirestore(app);
+
+
+        // =========================
+        // แปลงรูปเป็น Base64
+        // =========================
+
+        const convertBase64 = (file) => {
+
+            return new Promise((resolve, reject) => {
+
+                const fileReader = new FileReader();
+
+                fileReader.readAsDataURL(file);
+
+                fileReader.onload = () => {
+                    resolve(fileReader.result);
+                };
+
+                fileReader.onerror = (error) => {
+                    reject(error);
+                };
+
+            });
+
+        };
+
+
+        // =========================
+        // ตัวแปร HTML
+        // =========================
+
+        const form =
+            document.getElementById("itemForm");
+
+        const submitBtn =
+            document.getElementById("submitBtn");
+
+
+        // =========================
+        // เพิ่มรายการใหม่
+        // =========================
+
+        form.addEventListener("submit", async (e) => {
+
+            e.preventDefault();
+
+
+            const title =
+                document.getElementById("title").value.trim();
+
+            const detail =
+                document.getElementById("detail").value.trim();
+
+            const fileInput =
+                document.getElementById("imageInput");
+
+            const file =
+                fileInput.files[0];
+
+
+            submitBtn.disabled = true;
+
+            submitBtn.innerText = "กำลังบันทึก...";
+
+
+            try {
+
+                let imageBase64 = "";
+
+
+                // ถ้ามีรูป
+                if (file) {
+
+                    imageBase64 =
+                        await convertBase64(file);
+
+                }
+
+
+                // บันทึกลง Firebase
+
+                await addDoc(
+                    collection(db, "items"),
+                    {
+
+                        title: title,
+
+                        detail: detail,
+
+                        image: imageBase64,
+
+                        // ⭐ สถานะเริ่มต้น
+                        status: "กำลังหา",
+
+                        createdAt:
+                            new Date().toISOString()
+
+                    }
+                );
+
+
+                alert(
+                    "บันทึกข้อมูลเรียบร้อยแล้ว!"
+                );
+
+
+                // ล้างแบบฟอร์ม
+
+                form.reset();
+
+
+            } catch (error) {
+
+                alert(
+                    "เกิดข้อผิดพลาด: "
+                    + error.message
+                );
+
+                console.error(error);
+
+            } finally {
+
+                submitBtn.disabled = false;
+
+                submitBtn.innerText =
+                    "บันทึกข้อมูล";
+
+            }
+
+        });
+
+
+        // =========================
+        // แสดงข้อมูลจาก Firebase
+        // =========================
+
+        onSnapshot(
+            collection(db, "items"),
+            (snapshot) => {
+
+                const container =
+                    document.getElementById(
+                        "itemsContainer"
+                    );
+
+
+                container.innerHTML = "";
+
+
+                // ถ้ายังไม่มีข้อมูล
+
+                if (snapshot.empty) {
+
+                    container.innerHTML =
+                        "<p style='color:#6b7280;'>ยังไม่มีรายการที่แจ้งไว้</p>";
+
+                    return;
+
+                }
+
+
+                // วนแสดงรายการ
+
+                snapshot.forEach((itemDoc) => {
+
+                    const item =
+                        itemDoc.data();
+
+
+                    // =========================
+                    // สถานะ
+                    // =========================
+
+                    // รายการเก่าที่ไม่มี status
+                    // จะถือว่า "กำลังหา"
+
+                    const status =
+                        item.status || "กำลังหา";
+
+
+                    // =========================
+                    // สีของสถานะ
+                    // =========================
+
+                    let statusClass =
+                        "status-searching";
+
+
+                    if (status === "พบของแล้ว") {
+
+                        statusClass =
+                            "status-found";
+
+                    }
+
+                    else if (
+                        status === "คืนของแล้ว"
+                    ) {
+
+                        statusClass =
+                            "status-returned";
+
+                    }
+
+
+                    // =========================
+                    // รูปภาพ
+                    // =========================
+
+                    const imgTag =
+                        item.image
+
+                        ? `
+                            <img
+                                src="${item.image}"
+                                class="item-img"
+                                alt="รูปสิ่งของ"
+                            >
+                          `
+
+                        : "";
+
+
+                    // =========================
+                    // HTML ของรายการ
+                    // =========================
+
+                    const itemHTML = `
+
+                        <div class="item-card">
+
+                            <div class="item-title">
+                                ${item.title}
+                            </div>
+
+
+                            <div class="item-detail">
+                                ${item.detail || "-"}
+                            </div>
+
+
+                            ${imgTag}
+
+
+                            <!-- สถานะปัจจุบัน -->
+
+                            <div
+                                class="status ${statusClass}"
+                            >
+                                สถานะ: ${status}
+                            </div>
+
+
+                            <!-- เลือกสถานะ -->
+
+                            <select
+                                class="status-select"
+                                id="status-${itemDoc.id}"
+                            >
+
+                                <option
+                                    value="กำลังหา"
+                                    ${status === "กำลังหา"
+                                        ? "selected"
+                                        : ""}
+                                >
+                                    🟡 กำลังหา
+                                </option>
+
+
+                                <option
+                                    value="พบของแล้ว"
+                                    ${status === "พบของแล้ว"
+                                        ? "selected"
+                                        : ""}
+                                >
+                                    🔵 พบของแล้ว
+                                </option>
+
+
+                                <option
+                                    value="คืนของแล้ว"
+                                    ${status === "คืนของแล้ว"
+                                        ? "selected"
+                                        : ""}
+                                >
+                                    🟢 คืนของแล้ว
+                                </option>
+
+                            </select>
+
+
+                            <!-- ปุ่มเปลี่ยนสถานะ -->
+
+                            <button
+                                class="update-btn"
+                                onclick="updateStatus('${itemDoc.id}')"
+                            >
+                                เปลี่ยนสถานะ
+                            </button>
+
+                        </div>
+
+                    `;
+
+
+                    container.innerHTML +=
+                        itemHTML;
+
+                });
+
+            },
+
+            (error) => {
+
+                console.error(error);
+
+                document.getElementById(
+                    "itemsContainer"
+                ).innerHTML = `
+                    <p style="color:red;">
+                        ไม่สามารถโหลดข้อมูลได้
+                    </p>
+                `;
+
+            }
+        );
+
+
+        // =========================
+        // ฟังก์ชันเปลี่ยนสถานะ
+        // =========================
+
+        window.updateStatus =
+            async function(itemId) {
+
+                const select =
+                    document.getElementById(
+                        `status-${itemId}`
+                    );
+
+
+                const newStatus =
+                    select.value;
+
+
+                try {
+
+                    // อัปเดตเฉพาะ status
+                    // ของรายการนั้น
+
+                    await updateDoc(
+                        doc(
+                            db,
+                            "items",
+                            itemId
+                        ),
+                        {
+                            status: newStatus
+                        }
+                    );
+
+
+                    alert(
+                        "เปลี่ยนสถานะเป็น \""
+                        + newStatus
+                        + "\" เรียบร้อยแล้ว!"
+                    );
+
+
+                } catch (error) {
+
+                    console.error(error);
+
+                    alert(
+                        "ไม่สามารถเปลี่ยนสถานะได้: "
+                        + error.message
+                    );
+
+                }
+
+            };
+
+    </script>
+
+</body>
+</html>
